@@ -1,0 +1,127 @@
+package com.seguridad.springsecuritydemo.controller;
+
+import com.seguridad.springsecuritydemo.dto.LoginDto;
+import com.seguridad.springsecuritydemo.dto.RegisterDto;
+import com.seguridad.springsecuritydemo.entity.Role;
+import com.seguridad.springsecuritydemo.entity.User;
+import com.seguridad.springsecuritydemo.entity.PasswordResetToken;
+import com.seguridad.springsecuritydemo.repository.RoleRepository;
+import com.seguridad.springsecuritydemo.repository.UserRepository;
+import com.seguridad.springsecuritydemo.repository.PasswordResetTokenRepository;
+import com.seguridad.springsecuritydemo.security.JwtTokenProvider;
+import com.seguridad.springsecuritydemo.service.EmailService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final AuthenticationManager authenticationManager;
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtTokenProvider jwtTokenProvider;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
+    private final EmailService emailService;
+
+    public AuthController(AuthenticationManager authenticationManager,
+                          UserRepository userRepository,
+                          RoleRepository roleRepository,
+                          PasswordEncoder passwordEncoder,
+                          JwtTokenProvider jwtTokenProvider,
+                          PasswordResetTokenRepository passwordResetTokenRepository,
+                          EmailService emailService) {
+        this.authenticationManager = authenticationManager;
+        this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtTokenProvider = jwtTokenProvider;
+        this.passwordResetTokenRepository = passwordResetTokenRepository;
+        this.emailService = emailService;
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<String> authenticateUser(@RequestBody LoginDto loginDto) {
+        Authentication authentication = authenticationManager.authenticate(
+            new UsernamePasswordAuthenticationToken(loginDto.getEmail(), loginDto.getPassword())
+        );
+
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        String token = jwtTokenProvider.generateToken(authentication);
+
+        return ResponseEntity.ok(token);
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<String> register(@RequestBody RegisterDto registerDto) {
+        if (userRepository.findByEmail(registerDto.getEmail()).isPresent()) {
+            return new ResponseEntity<>("El email ya está en uso.", HttpStatus.BAD_REQUEST);
+        }
+
+        User user = new User();
+        user.setEmail(registerDto.getEmail());
+        user.setPassword(passwordEncoder.encode(registerDto.getPassword()));
+
+        Role userRole = roleRepository.findByName("ROLE_USER")
+                .orElseThrow(() -> new RuntimeException("Error: Rol no encontrado."));
+        user.setRoles(Collections.singleton(userRole));
+
+        userRepository.save(user);
+
+        return new ResponseEntity<>("Usuario registrado exitosamente.", HttpStatus.CREATED);
+    }
+
+    // ---------------------------
+    // 🔹 Nuevo Endpoint RF3
+    // ---------------------------
+    @PostMapping("/forgot-password")
+    public ResponseEntity<String> forgotPassword(@RequestBody Map<String, String> request) {
+        String email = request.get("email");
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+
+        String token = UUID.randomUUID().toString();
+        PasswordResetToken resetToken = new PasswordResetToken(token, user, LocalDateTime.now().plusHours(1));
+        passwordResetTokenRepository.save(resetToken);
+
+        String resetLink = "http://localhost:4200/reset-password?token=" + token;
+        emailService.sendEmail(email, "Recuperación de contraseña",
+                "Haz clic en el siguiente enlace para restablecer tu contraseña: " + resetLink);
+
+        return ResponseEntity.ok("Correo de recuperación enviado");
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<String> resetPassword(@RequestBody Map<String, String> request) {
+        String token = request.get("token");
+        String newPassword = request.get("password");
+
+        PasswordResetToken resetToken = passwordResetTokenRepository.findByToken(token)
+                .orElseThrow(() -> new RuntimeException("Token inválido"));
+
+        if (resetToken.getExpiration().isBefore(LocalDateTime.now())) {
+            return new ResponseEntity<>("El token ha expirado", HttpStatus.BAD_REQUEST);
+        }
+
+        User user = resetToken.getUser();
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+
+        passwordResetTokenRepository.delete(resetToken);
+
+        return ResponseEntity.ok("Contraseña restablecida con éxito");
+    }
+}

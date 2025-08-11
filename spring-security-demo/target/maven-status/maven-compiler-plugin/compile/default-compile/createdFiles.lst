@@ -1,0 +1,17 @@
+com\seguridad\springsecuritydemo\entity\User.class
+com\seguridad\springsecuritydemo\config\WebConfig.class
+com\seguridad\springsecuritydemo\controller\WebController.class
+com\seguridad\springsecuritydemo\controller\AuthController.class
+com\seguridad\springsecuritydemo\security\JwtTokenProvider.class
+com\seguridad\springsecuritydemo\entity\PasswordResetToken.class
+com\seguridad\springsecuritydemo\config\SecurityConfig.class
+com\seguridad\springsecuritydemo\dto\LoginDto.class
+com\seguridad\springsecuritydemo\SpringSecurityDemoApplication.class
+com\seguridad\springsecuritydemo\security\JwtAuthenticationFilter.class
+com\seguridad\springsecuritydemo\service\CustomUserDetailsService.class
+com\seguridad\springsecuritydemo\dto\RegisterDto.class
+com\seguridad\springsecuritydemo\repository\RoleRepository.class
+com\seguridad\springsecuritydemo\repository\UserRepository.class
+com\seguridad\springsecuritydemo\controller\TestController.class
+com\seguridad\springsecuritydemo\config\CustomSuccessHandler.class
+com\seguridad\springsecuritydemo\entity\Role.class
